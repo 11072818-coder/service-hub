@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from psycopg2.extras import DateTimeTZRange
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
+from pydantic import BaseModel
 import jwt
 from jwt.exceptions import InvalidTokenError
 from typing import List
@@ -34,6 +35,13 @@ PROMO_CODES = {
         "label": "Сезонна знижка 15% на всі роботи",
     },
 }
+
+
+class PublicReviewCreate(BaseModel):
+    client_name: str
+    car_title: str = "Автомобіль"
+    rating: int
+    review_text: str
 
 
 def apply_promo(total_price: float, promo_code: str | None):
@@ -95,6 +103,16 @@ def on_startup():
         conn.execute(text("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promo_code VARCHAR;"))
         conn.execute(text("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS rating INTEGER;"))
         conn.execute(text("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS review_text TEXT;"))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS public_reviews (
+                id SERIAL PRIMARY KEY,
+                client_name VARCHAR NOT NULL,
+                car_title VARCHAR DEFAULT 'Автомобіль',
+                rating INTEGER NOT NULL,
+                review_text TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """))
         conn.commit()
 
     db = SessionLocal()
@@ -366,6 +384,22 @@ def submit_booking_review(
 
 @app.get("/reviews/public")
 def get_public_reviews(db: Session = Depends(get_db)):
+    rows = db.execute(
+        text("SELECT id, client_name, car_title, rating, review_text FROM public_reviews ORDER BY id DESC LIMIT 12")
+    ).fetchall()
+
+    out = [
+        {
+            "id": f"pub_{r.id}",
+            "rating": r.rating,
+            "review_text": r.review_text,
+            "client_name": r.client_name,
+            "car_title": r.car_title,
+            "master_id": None,
+        }
+        for r in rows
+    ]
+
     rated = (
         db.query(models.Booking)
         .filter(models.Booking.rating.isnot(None))
@@ -373,10 +407,9 @@ def get_public_reviews(db: Session = Depends(get_db)):
         .limit(6)
         .all()
     )
-    out = []
     for b in rated:
         out.append({
-            "id": b.id,
+            "id": f"bk_{b.id}",
             "rating": b.rating,
             "review_text": b.review_text,
             "client_name": b.client.full_name if b.client and b.client.full_name else "Клієнт СТО",
@@ -384,6 +417,26 @@ def get_public_reviews(db: Session = Depends(get_db)):
             "master_id": b.master_id,
         })
     return out
+
+
+@app.post("/reviews/public")
+def create_public_review(review: PublicReviewCreate, db: Session = Depends(get_db)):
+    rating = max(1, min(5, review.rating))
+    name = review.client_name.strip() or "Клієнт СТО"
+    car = review.car_title.strip() or "Автомобіль"
+    comment = review.review_text.strip()
+    if not comment:
+        raise HTTPException(status_code=400, detail="Введіть текст відгуку.")
+
+    db.execute(
+        text("""
+            INSERT INTO public_reviews (client_name, car_title, rating, review_text)
+            VALUES (:name, :car, :rating, :comment)
+        """),
+        {"name": name, "car": car, "rating": rating, "comment": comment}
+    )
+    db.commit()
+    return {"message": "Відгук збережено"}
 
 
 @app.post("/bookings/{booking_id}/items", response_model=schemas.ExtraItemResponse)

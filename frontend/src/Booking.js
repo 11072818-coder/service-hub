@@ -39,6 +39,12 @@ function Booking() {
   const [promoFeedback, setPromoFeedback] = useState('');
 
   const [publicReviews, setPublicReviews] = useState([]);
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [reviewName, setReviewName] = useState('');
+  const [reviewCar, setReviewCar] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState('');
+  const [reviewSending, setReviewSending] = useState(false);
 
   const selectedServicesList = SERVICES.filter((s) => selectedServiceIds.includes(s.id));
   const totalBasePrice = selectedServicesList.reduce((acc, s) => acc + s.price, 0);
@@ -142,6 +148,36 @@ function Booking() {
     } else {
       setAppliedPromo(null);
       setPromoFeedback('❌ Промокод не знайдено. Спробуйте WELCOME500, SERVICE10 або WINTER15.');
+    }
+  };
+
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+    if (!reviewText.trim()) return;
+    setReviewSending(true);
+    try {
+      const res = await fetch(`${API_URL}/reviews/public`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_name: reviewName.trim() || 'Клієнт СТО',
+          car_title: reviewCar.trim() || 'Автомобіль',
+          rating: reviewRating,
+          review_text: reviewText.trim(),
+        }),
+      });
+      if (res.ok) {
+        setReviewName('');
+        setReviewCar('');
+        setReviewRating(5);
+        setReviewText('');
+        setShowReviewForm(false);
+        fetchReviews();
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setReviewSending(false);
     }
   };
 
@@ -692,50 +728,130 @@ function Booking() {
         </form>
       </div>
 
-      <section className="features-grid">
-        {publicReviews.length > 0 ? (
-          publicReviews.map((rev) => {
-            const mst = getMasterById(rev.master_id);
-            return (
-              <div key={rev.id} className="feature-card">
-                <div style={{ color: '#fbbf24', marginBottom: '6px', letterSpacing: '2px' }}>
-                  {'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}
-                </div>
-                <div className="feature-text" style={{ marginBottom: '10px', color: '#e2e8f0' }}>
-                  «{rev.review_text || 'Чудова робота, автомобіль обслуговано швидко та якісно!'}»
-                </div>
-                <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>
-                  — {rev.client_name}, {rev.car_title} (Майстер: {mst.name})
-                </div>
+      <div className="glass-card" style={{ marginTop: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+          <h3 style={{ margin: 0, fontSize: '1.2rem' }}>⭐ Відгуки клієнтів</h3>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => setShowReviewForm((prev) => !prev)}
+          >
+            {showReviewForm ? '✕ Закрити форму' : '✍️ Залишити відгук'}
+          </button>
+        </div>
+
+        {showReviewForm && (
+          <form
+            onSubmit={handleReviewSubmit}
+            style={{
+              background: 'rgba(15, 23, 42, 0.75)',
+              border: '1px solid rgba(59, 130, 246, 0.35)',
+              borderRadius: '12px',
+              padding: '16px',
+              marginBottom: '20px',
+            }}
+          >
+            <div style={{ marginBottom: '12px' }}>
+              <label className="form-label">Ваша оцінка:</label>
+              <div style={{ display: 'flex', gap: '6px', fontSize: '1.8rem', cursor: 'pointer' }}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <span
+                    key={star}
+                    onClick={() => setReviewRating(star)}
+                    style={{ color: star <= reviewRating ? '#fbbf24' : '#475569', userSelect: 'none' }}
+                  >
+                    ★
+                  </span>
+                ))}
               </div>
-            );
-          })
-        ) : (
-          <>
-            <div className="feature-card">
-              <div style={{ color: '#fbbf24', marginBottom: '6px' }}>★★★★★</div>
-              <div className="feature-text" style={{ marginBottom: '10px', color: '#e2e8f0' }}>
-                «Приїхав на 13:00, головний майстер Максим за 15 хвилин прийняв авто та записав усі скарги. Авто само пройшло по постах, а ввечері забрав з готовим PDF-актом!»
-              </div>
-              <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>— Андрій М., Volkswagen Passat B8</div>
             </div>
-            <div className="feature-card">
-              <div style={{ color: '#fbbf24', marginBottom: '6px' }}>★★★★★</div>
-              <div className="feature-text" style={{ marginBottom: '10px', color: '#e2e8f0' }}>
-                «Під час огляду знайшли зношену стійку стабілізатора, майстер одразу додав у наряд і погодив ціну. Отримала PDF-акт з гарантією.»
+
+                        <div className="form-grid">
+              <div className="form-group">
+                <label className="form-label">Ваше ім'я</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={reviewName}
+                  onChange={(e) => setReviewName(e.target.value)}
+                  required
+                />
               </div>
-              <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>— Олена К., Mazda CX-5</div>
-            </div>
-            <div className="feature-card">
-              <div style={{ color: '#fbbf24', marginBottom: '6px' }}>★★★★★</div>
-              <div className="feature-text" style={{ marginBottom: '10px', color: '#e2e8f0' }}>
-                «У кабінеті видно всю історію ТО та рекомендації майстра на наступний візит. Сервіс на рівні офіційного дилера.»
+              <div className="form-group">
+                <label className="form-label">Автомобіль</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={reviewCar}
+                  onChange={(e) => setReviewCar(e.target.value)}
+                />
               </div>
-              <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>— Дмитро С., BMW X5</div>
             </div>
-          </>
+
+
+            <div className="form-group" style={{ marginTop: '8px' }}>
+              <label className="form-label">Ваш коментар</label>
+              <textarea
+                className="form-control"
+                rows="3"
+                placeholder="Поділіться враженнями про обслуговування..."
+                value={reviewText}
+                onChange={(e) => setReviewText(e.target.value)}
+                required
+              />
+            </div>
+
+            <button type="submit" className="btn btn-primary" disabled={reviewSending} style={{ marginTop: '10px' }}>
+              {reviewSending ? 'Збереження...' : 'Опублікувати відгук'}
+            </button>
+          </form>
         )}
-      </section>
+
+        <section className="features-grid" style={{ marginTop: 0 }}>
+          {publicReviews.length > 0 ? (
+            publicReviews.map((rev) => {
+              const mst = rev.master_id ? getMasterById(rev.master_id) : null;
+              return (
+                <div key={rev.id} className="feature-card">
+                  <div style={{ color: '#fbbf24', marginBottom: '6px', letterSpacing: '2px' }}>
+                    {'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}
+                  </div>
+                  <div className="feature-text" style={{ marginBottom: '10px', color: '#e2e8f0' }}>
+                    «{rev.review_text || 'Чудова робота, автомобіль обслуговано швидко та якісно!'}»
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>
+                    — {rev.client_name}, {rev.car_title}{mst ? ` (Майстер: ${mst.name})` : ''}
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <>
+              <div className="feature-card">
+                <div style={{ color: '#fbbf24', marginBottom: '6px' }}>★★★★★</div>
+                <div className="feature-text" style={{ marginBottom: '10px', color: '#e2e8f0' }}>
+                  «Приїхав на 13:00, головний майстер Максим за 15 хвилин прийняв авто та записав усі скарги. Авто само пройшло по постах, а ввечері забрав з готовим PDF-актом!»
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>— Андрій М., Volkswagen Passat B8</div>
+              </div>
+              <div className="feature-card">
+                <div style={{ color: '#fbbf24', marginBottom: '6px' }}>★★★★★</div>
+                <div className="feature-text" style={{ marginBottom: '10px', color: '#e2e8f0' }}>
+                  «Під час огляду знайшли зношену стійку стабілізатора, майстер одразу додав у наряд і погодив ціну. Отримала PDF-акт з гарантією.»
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>— Олена К., Mazda CX-5</div>
+              </div>
+              <div className="feature-card">
+                <div style={{ color: '#fbbf24', marginBottom: '6px' }}>★★★★★</div>
+                <div className="feature-text" style={{ marginBottom: '10px', color: '#e2e8f0' }}>
+                  «У кабінеті видно всю історію ТО та рекомендації майстра на наступний візит. Сервіс на рівні офіційного дилера.»
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>— Дмитро С., BMW X5</div>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
