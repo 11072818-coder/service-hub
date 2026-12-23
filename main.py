@@ -18,11 +18,41 @@ app = FastAPI(title="Service Hub API")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 PROMO_CODES = {
-    "WELCOME10": {"type": "percent", "value": 10, "label": "Знижка 10% на перший візит"},
-    "SERVICE15": {"type": "percent", "value": 15, "label": "Сезонна знижка 15% на всі роботи"},
-    "VIP20": {"type": "percent", "value": 20, "label": "VIP-знижка 20%"},
-    "WINTER500": {"type": "fixed", "value": 500, "label": "Сертифікат на 500 грн"},
+    "WELCOME500": {
+        "type": "fixed",
+        "value": 500,
+        "label": "Сертифікат на 500 грн",
+    },
+    "SERVICE10": {
+        "type": "percent",
+        "value": 10,
+        "label": "Знижка 10% на перший візит",
+    },
+    "WINTER15": {
+        "type": "percent",
+        "value": 15,
+        "label": "Сезонна знижка 15% на всі роботи",
+    },
 }
+
+
+def apply_promo(total_price: float, promo_code: str | None):
+    if not promo_code:
+        return total_price, 0, None
+
+    code = promo_code.strip().upper()
+    promo = PROMO_CODES.get(code)
+    if not promo:
+        return total_price, 0, None
+
+    if promo["type"] == "fixed":
+        discount = min(total_price, promo["value"])
+    else:
+        discount = round(total_price * (promo["value"] / 100), 2)
+
+    final_price = max(0, round(total_price - discount, 2))
+    return final_price, discount, promo["label"]
+
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     credentials_exception = HTTPException(
@@ -43,6 +73,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         raise credentials_exception
     return user
 
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -51,6 +82,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.on_event("startup")
 def on_startup():
     with engine.connect() as conn:
@@ -58,7 +90,6 @@ def on_startup():
         conn.commit()
     Base.metadata.create_all(bind=engine)
 
-    # Безпечне додавання нових колонок в існуючу таблицю bookings
     with engine.connect() as conn:
         conn.execute(text("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS discount_amount INTEGER DEFAULT 0;"))
         conn.execute(text("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promo_code VARCHAR;"))
@@ -110,7 +141,6 @@ def on_startup():
     finally:
         db.close()
 
-# --- ЛОЯЛЬНІСТЬ ТА ПРОМОКОДИ ---
 
 @app.get("/loyalty/me")
 def get_my_loyalty(
@@ -122,7 +152,6 @@ def get_my_loyalty(
         .filter(models.Booking.client_id == current_user.id, models.Booking.status == "completed")
         .count()
     )
-    # 2% за кожне виконане замовлення, максимум 15%
     loyalty_percent = min(completed_count * 2, 15)
     return {
         "completed_visits": completed_count,
@@ -134,7 +163,6 @@ def get_my_loyalty(
         ]
     }
 
-# --- АВТОМОБІЛІ КЛІЄНТА ---
 
 @app.post("/cars/", response_model=schemas.CarResponse)
 def add_car(
@@ -159,12 +187,14 @@ def add_car(
         db.rollback()
         raise HTTPException(status_code=400, detail="Авто з таким VIN вже існує в базі.")
 
+
 @app.get("/cars/my", response_model=List[schemas.CarResponse])
 def get_my_cars(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
     return db.query(models.Car).filter(models.Car.owner_id == current_user.id).all()
+
 
 @app.delete("/cars/{car_id}")
 def delete_car(
@@ -187,7 +217,6 @@ def delete_car(
     db.commit()
     return {"message": "Автомобіль видалено з гаража"}
 
-# --- БРОНЮВАННЯ ---
 
 @app.post("/bookings/", response_model=schemas.BookingResponse)
 def create_booking(
@@ -233,6 +262,7 @@ def create_booking(
             raise HTTPException(status_code=400, detail="Цей робочий пост вже зайнятий на обраний час.")
         raise HTTPException(status_code=400, detail="Помилка цілісності даних.")
 
+
 @app.get("/bookings/busy-slots")
 def get_busy_slots(db: Session = Depends(get_db)):
     bookings = db.query(models.Booking).all()
@@ -248,6 +278,7 @@ def get_busy_slots(db: Session = Depends(get_db)):
             "end_time": end_str
         })
     return result
+
 
 @app.get("/bookings/")
 def get_all_bookings(
@@ -311,7 +342,6 @@ def get_all_bookings(
 
     return result
 
-# --- ОЦІНКА ЯКОСТІ ТА ВІДГУКИ ---
 
 @app.post("/bookings/{booking_id}/review")
 def submit_booking_review(
@@ -332,6 +362,7 @@ def submit_booking_review(
     booking.review_text = review.review_text.strip() if review.review_text else None
     db.commit()
     return {"message": "Дякуємо за оцінку!"}
+
 
 @app.get("/reviews/public")
 def get_public_reviews(db: Session = Depends(get_db)):
@@ -354,7 +385,6 @@ def get_public_reviews(db: Session = Depends(get_db)):
         })
     return out
 
-# --- ДОДАТКОВІ РОБОТИ / ВИЯВЛЕНІ ПОЛОМКИ ---
 
 @app.post("/bookings/{booking_id}/items", response_model=schemas.ExtraItemResponse)
 def add_extra_item(
@@ -379,6 +409,7 @@ def add_extra_item(
     db.refresh(new_item)
     return new_item
 
+
 @app.delete("/bookings/items/{item_id}")
 def delete_extra_item(
     item_id: int,
@@ -393,6 +424,7 @@ def delete_extra_item(
     db.delete(item)
     db.commit()
     return {"message": "Позицію видалено"}
+
 
 @app.patch("/bookings/{booking_id}/status")
 def update_booking_status(
@@ -414,6 +446,7 @@ def update_booking_status(
     db.commit()
     return {"message": "Запис успішно оновлено"}
 
+
 @app.delete("/bookings/{booking_id}")
 def delete_booking(
     booking_id: int,
@@ -431,7 +464,6 @@ def delete_booking(
     db.commit()
     return {"message": "Запис успішно видалено"}
 
-# --- АВТОРИЗАЦІЯ ---
 
 @app.post("/register", response_model=schemas.UserResponse)
 def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
@@ -453,6 +485,7 @@ def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
     db.refresh(new_user)
     return new_user
 
+
 @app.post("/login", response_model=schemas.Token)
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.username == form_data.username).first()
@@ -462,6 +495,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
     access_token = auth.create_access_token(data={"sub": user.username, "role": user.role})
     return {"access_token": access_token, "token_type": "bearer", "role": user.role}
+
 
 @app.get("/users/me", response_model=schemas.UserResponse)
 def read_users_me(current_user: models.User = Depends(get_current_user)):

@@ -29,7 +29,6 @@ function Booking() {
   const [message, setMessage] = useState({ type: '', text: '' });
   const [loading, setLoading] = useState(false);
 
-  // Лояльність і промокоди
   const [loyaltyInfo, setLoyaltyInfo] = useState({
     completed_visits: 0,
     loyalty_percent: 0,
@@ -39,13 +38,11 @@ function Booking() {
   const [appliedPromo, setAppliedPromo] = useState(null);
   const [promoFeedback, setPromoFeedback] = useState('');
 
-  // Реальні відгуки клієнтів
   const [publicReviews, setPublicReviews] = useState([]);
 
   const selectedServicesList = SERVICES.filter((s) => selectedServiceIds.includes(s.id));
   const totalBasePrice = selectedServicesList.reduce((acc, s) => acc + s.price, 0);
 
-  // Розрахунок найвигіднішої знижки (накопичувальної або промокоду)
   const loyaltyDiscount = Math.round((totalBasePrice * (loyaltyInfo.loyalty_percent || 0)) / 100);
   let promoDiscount = 0;
   if (appliedPromo) {
@@ -144,7 +141,7 @@ function Booking() {
       setPromoFeedback(`✅ Промокод ${found.code} активовано (${found.label})`);
     } else {
       setAppliedPromo(null);
-      setPromoFeedback('❌ Промокод не знайдено. Спробуйте WELCOME10, SERVICE15 або WINTER500.');
+      setPromoFeedback('❌ Промокод не знайдено. Спробуйте WELCOME500, SERVICE10 або WINTER15.');
     }
   };
 
@@ -430,7 +427,7 @@ function Booking() {
               Маршрутний лист візиту ({selectedServicesList.length} послуг):
             </span>
             <span style={{ fontSize: '1.1rem', fontWeight: 800, color: '#38bdf8' }}>
-              Сума прайсу: {totalBasePrice} грн
+              Сума: {totalBasePrice} грн
             </span>
           </div>
 
@@ -522,7 +519,6 @@ function Booking() {
           </div>
         </div>
 
-        {/* БЛОК ЛОЯЛЬНОСТІ ТА ПРОМОКОДІВ */}
         <div style={{
           background: 'rgba(16, 185, 129, 0.08)',
           border: '1px solid rgba(16, 185, 129, 0.3)',
@@ -540,7 +536,7 @@ function Booking() {
               </div>
             </div>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              {['WELCOME10', 'SERVICE15', 'WINTER500'].map((code) => (
+              {['WELCOME500', 'SERVICE10', 'WINTER15'].map((code) => (
                 <button
                   key={code}
                   type="button"
@@ -559,7 +555,7 @@ function Booking() {
               type="text"
               className="form-control"
               style={{ maxWidth: '280px', textTransform: 'uppercase' }}
-              placeholder="Введіть промокод (напр. WELCOME10)"
+              placeholder="Введіть промокод (напр. WELCOME500)"
               value={promoInput}
               onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
             />
@@ -696,7 +692,6 @@ function Booking() {
         </form>
       </div>
 
-      {/* ВІДГУКИ КЛІЄНТІВ (ДИНАМІЧНІ З БАЗИ + ПРИКЛАДИ) */}
       <section className="features-grid">
         {publicReviews.length > 0 ? (
           publicReviews.map((rev) => {
